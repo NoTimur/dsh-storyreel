@@ -1,7 +1,7 @@
 /** Full-screen StoryReel studio: project library, vertical player, storyboard. */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { PartView, ProjectDetail, ProjectSummary } from '../shared/types.ts'
+import type { PartView, ProjectDetail, ProjectSummary, VoiceRender } from '../shared/types.ts'
 import { fetchProject, fetchProjects, startRender } from './api.ts'
 import { ChevronIcon, CloseIcon, FilmIcon, FolderIcon, PlayIcon, RefreshIcon, SparkIcon } from './icons.tsx'
 import { CSS } from './styles.ts'
@@ -39,6 +39,16 @@ function formatBytes(bytes: number | undefined): string {
   if (bytes === undefined || bytes <= 0) return ''
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function voiceLabel(voice: VoiceRender | undefined): string {
+  if (voice === undefined) return 'No voice'
+  if (voice.provider === 'none') return 'Score only'
+  const name = (voice.name ?? voice.provider)
+    .replace(/^en-[A-Z]+-/, '')
+    .replace(/Neural$/, '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+  return `${voice.provider === 'edge' ? 'Neural' : 'Local'} · ${name}`
 }
 
 function statusLabel(part: PartView): string {
@@ -243,11 +253,11 @@ function StudioApp({ initialProjectId, onClose }: { initialProjectId?: string; o
                 <span className="sr-project-copy">
                   <span className="sr-project-title">{project.title}</span>
                   <span className="sr-project-meta">
+                    {project.protagonistName}{project.protagonistAge === undefined ? '' : `, ${project.protagonistAge}`}
+                    <span className="sr-dot" />
                     {project.partCount} {project.partCount === 1 ? 'part' : 'parts'}
                     <span className="sr-dot ready" />
                     {project.readyCount} ready
-                    <span className="sr-dot" />
-                    {formatSeconds(project.totalSeconds)}
                   </span>
                 </span>
               </button>
@@ -267,6 +277,10 @@ function StudioApp({ initialProjectId, onClose }: { initialProjectId?: string; o
                   <div>
                     <div className="sr-stage-title">{selectedProject.title}</div>
                     <div className="sr-stage-sub">{selectedProject.premise}</div>
+                    <div className="sr-meta-row" style={{ marginTop: 9 }}>
+                      <span className="sr-chip">Protagonist · {selectedProject.protagonistName}{selectedProject.protagonistAge === undefined ? '' : `, ${selectedProject.protagonistAge}`}</span>
+                      <span className="sr-chip">Voice · {selectedProject.voice.provider === 'none' ? 'off' : selectedProject.voice.provider}</span>
+                    </div>
                   </div>
                   <div className="sr-stage-actions">
                     <button type="button" className="sr-button primary" disabled={busy || isRendering || detail === null}
@@ -330,6 +344,7 @@ function StudioApp({ initialProjectId, onClose }: { initialProjectId?: string; o
                     <span className="sr-chip">{selectedPart.scenes.length} scenes</span>
                     <span className="sr-chip">{formatSeconds(selectedPart.duration)}</span>
                     {selectedPart.bytes !== undefined ? <span className="sr-chip">{formatBytes(selectedPart.bytes)}</span> : null}
+                    {selectedPart.voice !== undefined ? <span className="sr-chip">{voiceLabel(selectedPart.voice)}</span> : null}
                   </div>
                   {selectedPart.status === 'rendering' ? (
                     <>
@@ -338,6 +353,7 @@ function StudioApp({ initialProjectId, onClose }: { initialProjectId?: string; o
                     </>
                   ) : null}
                   {selectedPart.error !== undefined ? <div className="sr-part-hint" style={{ color: '#ff9b8d' }}>{selectedPart.error}</div> : null}
+                  {selectedPart.voice?.warning !== undefined ? <div className="sr-part-hint" style={{ color: '#e8c07a' }}>{selectedPart.voice.warning}</div> : null}
                   <button type="button" className="sr-button primary" style={{ width: '100%', justifyContent: 'center', marginTop: 11 }}
                     disabled={busy || isRendering || selectedPart.scenes.length === 0}
                     onClick={() => void render([selectedPart.id])}>
@@ -363,6 +379,7 @@ function StudioApp({ initialProjectId, onClose }: { initialProjectId?: string; o
                         <div className="sr-scene-caption">
                           {scene.title?.text ?? scene.captions.join(' ')}
                         </div>
+                        {scene.narration !== undefined ? <div className="sr-scene-voice">“{scene.narration}”</div> : null}
                       </div>
                     </div>
                   ))}

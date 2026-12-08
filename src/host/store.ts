@@ -1,12 +1,14 @@
 /** Durable StoryReel project store: one JSON project per directory, plus derived files. */
+import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  CAMERAS, PALETTES, SCENE_FX, SCENE_SETS, SFX, TRANSITIONS,
+  CAMERAS, DEFAULT_VOICE, PALETTES, SCENE_FX, SCENE_SETS, SFX, TRANSITIONS, VOICE_PROVIDERS,
   type CameraMove, type PaletteName, type Part, type PartSpec, type PartView,
-  type Project, type ProjectDetail, type ProjectSpec, type ProjectSummary,
+  type Project, type ProjectDetail, type ProjectSpec, type ProjectSummary, type Protagonist,
   type Scene, type SceneFx, type SceneSet, type SceneSpec, type SfxName, type Transition,
+  type VoiceSettings,
 } from '../shared/types.ts'
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -47,6 +49,36 @@ function cleanText(value: string, field: string, max = 240): string {
   if (text === '') throw new StoryValidationError(`${field} must not be empty`)
   if (text.length > max) throw new StoryValidationError(`${field} must be at most ${max} characters`)
   return text
+}
+
+/** Normalize the character every scene is built around. */
+export function normalizeProtagonist(input: Protagonist): Protagonist {
+  if (typeof input !== 'object' || input === null) throw new StoryValidationError('protagonist must be an object')
+  const age = input.age === undefined ? undefined : Math.round(Number(input.age))
+  if (age !== undefined && (!Number.isFinite(age) || age < 4 || age > 120)) {
+    throw new StoryValidationError('protagonist.age must be between 4 and 120')
+  }
+  return {
+    name: cleanText(input.name, 'protagonist.name', 80),
+    ...age === undefined ? {} : { age },
+    want: cleanText(input.want, 'protagonist.want', 220),
+    fear: cleanText(input.fear, 'protagonist.fear', 220),
+    ...input.detail === undefined ? {} : { detail: cleanText(input.detail, 'protagonist.detail', 120) },
+  }
+}
+
+/** Normalize voice settings, applying the intimate studio defaults. */
+export function normalizeVoice(input: Partial<VoiceSettings> | undefined): VoiceSettings {
+  const provider = enumValue(input?.provider, VOICE_PROVIDERS, 'voice.provider', DEFAULT_VOICE.provider)
+  const rate = input?.rate === undefined ? DEFAULT_VOICE.rate : Number(input.rate)
+  if (!Number.isFinite(rate) || rate < 0.7 || rate > 1.2) {
+    throw new StoryValidationError('voice.rate must be between 0.7 and 1.2')
+  }
+  return {
+    provider,
+    name: cleanText(input?.name ?? DEFAULT_VOICE.name, 'voice.name', 80),
+    rate: Math.round(rate * 100) / 100,
+  }
 }
 
 function enumValue<T extends string>(value: string | undefined, allowed: readonly T[], field: string, fallback: T): T {
@@ -93,6 +125,7 @@ export function normalizeScene(input: SceneSpec, index: number, palette: Palette
     }
   }
   const captions = (input.captions ?? []).map((caption, i) => cleanText(caption, `scenes[${index}].captions[${i}]`, MAX_CAPTION))
+  const narration = input.narration === undefined ? undefined : cleanText(input.narration, `scenes[${index}].narration`, 500)
   const title = input.title === undefined ? undefined : {
     ...input.title.eyebrow === undefined ? {} : { eyebrow: cleanText(input.title.eyebrow, `scenes[${index}].title.eyebrow`, 40) },
     text: cleanText(input.title.text, `scenes[${index}].title.text`, 80),
@@ -120,6 +153,7 @@ export function normalizeScene(input: SceneSpec, index: number, palette: Palette
     camera,
     fx: [...new Set(input.fx ?? [])],
     captions,
+    ...narration === undefined ? {} : { narration },
     ...title === undefined ? {} : { title },
     sfx: [...new Set(input.sfx ?? [])],
     transition: enumValue<Transition>(input.transition, TRANSITIONS, `scenes[${index}].transition`, index === 0 ? 'fade' : 'cut'),
@@ -171,6 +205,8 @@ export class StoryStore {
   async create(spec: ProjectSpec): Promise<ProjectDetail> {
     const title = cleanText(spec.title, 'title', 100)
     const premise = cleanText(spec.premise, 'premise', 400)
+    const protagonist = normalizeProtagonist(spec.protagonist)
+    const voice = normalizeVoice(spec.voice)
     if (!Array.isArray(spec.parts) || spec.parts.length === 0) {
       throw new StoryValidationError('parts must contain at least one planned part')
     }
@@ -187,6 +223,8 @@ export class StoryStore {
       id,
       title,
       premise,
+      protagonist,
+      voice,
       palette,
       accent,
       handle,
@@ -235,7 +273,16 @@ export class StoryStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new StoryValidationError(`project "${projectId}" does not exist`)
       throw error
     }
-    return JSON.parse(raw) as Project
+    const project = JSON.parse(raw) as Project
+    // Libraries written before protagonists/voice existed remain readable; new
+    // writes always carry the fields.
+    project.protagonist ??= { name: 'The protagonist', want: 'To get through the night.', fear: 'Losing what matters.' }
+    project.voice ??= { ...DEFAULT_VOICE }
+    project.parts = project.parts.map(part => ({
+      ...part,
+      scenes: part.scenes.map(scene => scene.narration === undefined ? scene : { ...scene, narration: scene.narration }),
+    }))
+    return project
   }
 
   /** Persist one project and rewrite its human-readable script. */
@@ -289,6 +336,9 @@ export class StoryStore {
           id: project.id,
           title: project.title,
           premise: project.premise,
+          protagonistName: project.protagonist.name,
+          ...project.protagonist.age === undefined ? {} : { protagonistAge: project.protagonist.age },
+          voice: project.voice,
           palette: project.palette,
           accent: project.accent,
           partCount: project.parts.length,
@@ -356,7 +406,7 @@ function assertProjectId(id: string): void {
 }
 
 async function writeAtomic(file: string, content: string): Promise<void> {
-  const temporary = `${file}.tmp-${process.pid}`
+  const temporary = `${file}.tmp-${process.pid}-${randomUUID()}`
   await writeFile(temporary, content, 'utf8')
   await rename(temporary, file)
 }
@@ -374,8 +424,10 @@ export function partView(projectId: string, part: Part): PartView {
       duration: scene.duration,
       set: scene.set,
       captions: scene.captions,
+      ...scene.narration === undefined ? {} : { narration: scene.narration },
       ...scene.title === undefined ? {} : { title: scene.title },
     })),
+    ...part.render?.voice === undefined ? {} : { voice: part.render.voice },
     ...part.render === undefined ? {} : {
       videoUrl: `/storyreel-api/media/${projectId}/${part.render.file}?v=${encodeURIComponent(part.render.id)}`,
       posterUrl: `/storyreel-api/media/${projectId}/${part.render.poster}?v=${encodeURIComponent(part.render.id)}`,
@@ -394,6 +446,9 @@ function renderScript(project: Project): string {
     '',
     `> ${project.premise}`,
     '',
+    `**Protagonist:** ${project.protagonist.name}${project.protagonist.age === undefined ? '' : `, ${project.protagonist.age}`} — wants ${project.protagonist.want}; fears ${project.protagonist.fear}.`,
+    '',
+    `- Voice: ${project.voice.provider} · ${project.voice.name} · ${project.voice.rate}x`,
     `- Palette: ${project.palette}`,
     `- Accent: ${project.accent}`,
     `- Format: ${project.width}x${project.height} @ ${project.fps}fps`,
@@ -409,6 +464,7 @@ function renderScript(project: Project): string {
         lines.push(`**${scene.title.eyebrow ?? ''} ${scene.title.text}**`.trim(), '')
         if (scene.title.subtitle !== undefined) lines.push(scene.title.subtitle, '')
       }
+      if (scene.narration !== undefined) lines.push(`> ${scene.narration}`, '')
       for (const caption of scene.captions) lines.push(`- ${caption}`)
       lines.push('')
     })

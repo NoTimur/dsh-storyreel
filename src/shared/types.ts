@@ -14,6 +14,7 @@ export const SCENE_SETS = [
   'corridor',
   'dawn',
   'abstract',
+  'portrait',
 ] as const
 
 export type SceneSet = (typeof SCENE_SETS)[number]
@@ -49,6 +50,46 @@ export type SfxName = (typeof SFX)[number]
 export const TRANSITIONS = ['cut', 'fade', 'flash'] as const
 export type Transition = (typeof TRANSITIONS)[number]
 
+/** The person the audience follows. Stories are written around this character. */
+export interface Protagonist {
+  name: string
+  age?: number
+  /** What the protagonist wants before the story starts. */
+  want: string
+  /** What the protagonist is afraid of. */
+  fear: string
+  /** One consistent visual detail, e.g. "red scarf" or "yellow raincoat". */
+  detail?: string
+}
+
+/** Text-to-speech provider selected for a project. */
+export const VOICE_PROVIDERS = ['auto', 'edge', 'flite', 'none'] as const
+export type VoiceProvider = (typeof VOICE_PROVIDERS)[number]
+
+/** Persisted voice settings. */
+export interface VoiceSettings {
+  provider: VoiceProvider
+  /** Edge neural voice name, or a flite voice (`slt`, `kal`, `awb`, `rms`). */
+  name: string
+  /** Speaking rate: 1 is normal, 0.92 is a little slower. */
+  rate: number
+}
+
+/** The studio's default narrator: expressive, intimate, slightly slow. */
+export const DEFAULT_VOICE: VoiceSettings = {
+  provider: 'auto',
+  name: 'en-US-AvaNeural',
+  rate: 0.92,
+}
+
+/** What a render actually used for narration. */
+export interface VoiceRender {
+  provider: 'edge' | 'flite' | 'none'
+  name?: string
+  lines: number
+  warning?: string
+}
+
 /** One authored scene inside a part. */
 export interface SceneSpec {
   /** Stable slug; generated from the caption when omitted. */
@@ -69,6 +110,8 @@ export interface SceneSpec {
   fx?: SceneFx[]
   /** Captions, one short line or two per card. Each gets a proportional slice of the scene. */
   captions?: string[]
+  /** Spoken voiceover for this scene. Falls back to the captions when omitted. */
+  narration?: string
   /** Optional full-frame title card; captions are hidden while a title is present. */
   title?: {
     eyebrow?: string
@@ -94,6 +137,10 @@ export interface PartSpec {
 export interface ProjectSpec {
   title: string
   premise: string
+  /** The character every scene and line is built around. */
+  protagonist: Protagonist
+  /** Voiceover settings. Defaults to auto/Edge Ava at 0.92x. */
+  voice?: Partial<VoiceSettings>
   /** Series palette. */
   palette?: PaletteName
   /** Accent colour used by captions and highlights (`#RRGGBB`). */
@@ -108,6 +155,7 @@ export interface ProjectSpec {
 export interface Scene extends SceneSpec {
   id: string
   duration: number
+  narration?: string
   set: SceneSet
   palette: PaletteName
   camera: CameraMove
@@ -145,6 +193,7 @@ export interface RenderRecord {
   poster: string
   bytes: number
   error?: string
+  voice?: VoiceRender
 }
 
 /** Full persisted project. */
@@ -153,6 +202,8 @@ export interface Project {
   id: string
   title: string
   premise: string
+  protagonist: Protagonist
+  voice: VoiceSettings
   palette: PaletteName
   accent: string
   handle: string
@@ -169,6 +220,9 @@ export interface ProjectSummary {
   id: string
   title: string
   premise: string
+  protagonistName: string
+  protagonistAge?: number
+  voice: VoiceSettings
   palette: PaletteName
   accent: string
   partCount: number
@@ -190,6 +244,7 @@ export interface RenderResult {
     url: string
     posterUrl: string
     bytes: number
+    voice?: VoiceRender
   }>
   series: {
     partCount: number
@@ -214,8 +269,10 @@ export interface PartView {
     duration: number
     set: SceneSet
     captions: string[]
+    narration?: string
     title?: SceneSpec['title']
   }>
+  voice?: VoiceRender
   videoUrl?: string
   posterUrl?: string
   bytes?: number

@@ -7,6 +7,7 @@ import sharp from 'sharp'
 import type { Part, Project, RenderRecord, Scene } from '../../shared/types.ts'
 import { buildAss, type TimelineScene } from './ass.ts'
 import { renderSoundBed } from './audio.ts'
+import { prepareNarration, type NarrationResult } from './voice.ts'
 import { ffmpeg, assertFfmpeg } from './ffmpeg.ts'
 import { renderSceneSvg } from './svg.ts'
 
@@ -26,6 +27,8 @@ export interface RenderPartOptions {
 
 export interface RenderProduct {
   record: RenderRecord
+  /** Final on-screen duration of each scene after narration timing. */
+  sceneDurations: Record<string, number>
   videoPath: string
   posterPath: string
   assPath: string
@@ -184,6 +187,39 @@ function buildSrt(timeline: TimelineScene[]): string {
   return `${lines.join('\n').trimEnd()}\n`
 }
 
+/** Place every narration clip on the part timeline and mix them to one WAV. */
+async function writeVoiceTrack(
+  timeline: TimelineScene[],
+  narration: NarrationResult,
+  file: string,
+  total: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const entries = timeline
+    .map(item => ({ clip: narration.clips.get(item.scene.id), start: item.start }))
+    .filter((entry): entry is { clip: NonNullable<ReturnType<NarrationResult['clips']['get']>>; start: number } => entry.clip !== undefined)
+  if (entries.length === 0) return false
+  const args: string[] = []
+  for (const entry of entries) args.push('-i', entry.clip.file)
+  const filters = entries.map((entry, index) => {
+    const delay = Math.max(0, Math.round((entry.start + 0.18) * 1000))
+    return `[${index}:a]adelay=${delay}|${delay}[v${index}]`
+  })
+  const mixInputs = entries.map((_entry, index) => `[v${index}]`).join('')
+  filters.push(`${mixInputs}amix=inputs=${entries.length}:normalize=0:duration=longest[voice]`)
+  args.push(
+    '-filter_complex', filters.join(';'),
+    '-map', '[voice]',
+    '-t', total.toFixed(3),
+    '-ar', '48000',
+    '-ac', '2',
+    '-c:a', 'pcm_s16le',
+    file,
+  )
+  await ffmpeg(args, { signal })
+  return true
+}
+
 /** Render one part and return its files. The caller owns part status bookkeeping. */
 export async function renderPart(options: RenderPartOptions): Promise<RenderProduct> {
   const { project, part, projectDir, signal } = options
@@ -200,21 +236,33 @@ export async function renderPart(options: RenderPartOptions): Promise<RenderProd
   const videoPath = join(rendersDir, `${base}.mp4`)
   const posterPath = join(rendersDir, `${base}.poster.jpg`)
   const soundPath = join(work, 'bed.wav')
+  const voicePath = join(work, 'voice.wav')
   const fonts = assetsFontsDir()
-  const scenesTotal = part.scenes.reduce((sum, scene) => sum + scene.duration, 0)
-  const total = scenesTotal + END_CARD_SECONDS
-
   try {
+    await onProgress(2, 'Recording voiceover')
+    const narration = await prepareNarration(project, part, projectDir, signal, async (done, total) => {
+      await onProgress(2 + Math.round((done / Math.max(1, total)) * 6), `Recording voiceover ${done}/${total}`)
+    })
+    // A spoken line can outlast its authored scene; give it room instead of
+    // cutting the narrator off. This also stretches the captions and camera.
+    const narratedScenes = part.scenes.map(scene => {
+      const clip = narration.clips.get(scene.id)
+      if (clip === undefined) return scene
+      return { ...scene, duration: Math.min(20, Math.max(scene.duration, Math.round((clip.duration + 0.45) * 10) / 10)) }
+    })
+    const scenesTotal = narratedScenes.reduce((sum, scene) => sum + scene.duration, 0)
+    const total = scenesTotal + END_CARD_SECONDS
     const timeline: TimelineScene[] = []
     let cursor = 0
-    for (const scene of part.scenes) {
+    for (const scene of narratedScenes) {
       timeline.push({ scene, start: cursor, duration: scene.duration })
       cursor += scene.duration
     }
+    await onProgress(8, narration.voice.lines === 0 ? 'Score only' : 'Voiceover ready')
 
     const nextPart = project.parts[project.parts.indexOf(part) + 1]
     const endCard = nextPart === undefined
-      ? { eyebrow: 'The end', title: project.title, subtitle: 'All parts are waiting in the studio.' }
+      ? { eyebrow: 'The end', title: project.title, subtitle: project.parts.length === 1 ? 'A StoryReel short.' : 'All parts are waiting in the studio.' }
       : { eyebrow: 'Next time', title: nextPart.title, subtitle: `Part ${project.parts.indexOf(nextPart) + 1} of ${project.parts.length} · Follow for the rest` }
     const ass = buildAss({ project, partIndex: project.parts.indexOf(part), scenes: timeline, duration: total, endCard })
     await writeFile(assPath, ass, 'utf8')
@@ -261,13 +309,18 @@ export async function renderPart(options: RenderPartOptions): Promise<RenderProd
     await writeFile(list, clips.map(file => `file '${resolve(file).replace(/'/g, "'\\''")}'`).join('\n') + '\n', 'utf8')
     const cut = join(work, 'cut.mp4')
     await ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', cut], { signal })
+    const hasVoice = await writeVoiceTrack(timeline, narration, voicePath, total, signal)
+    if (hasVoice) await onProgress(82, 'Mixing narration')
 
     await onProgress(84, 'Burning captions')
     const assFilter = `ass=filename=${filterPath(assPath)}:fontsdir=${filterPath(fonts)}`
+    const audioFilter = hasVoice
+      ? '[2:a]volume=1.0,asplit=2[voice][sc];[1:a][sc]sidechaincompress=threshold=0.025:ratio=6:attack=20:release=420:makeup=1[ducked];[ducked][voice]amix=inputs=2:normalize=0:duration=longest,alimiter=limit=0.95,loudnorm=I=-16:TP=-1.5:LRA=11[a]'
+      : '[1:a]alimiter=limit=0.92,loudnorm=I=-16:TP=-1.5:LRA=11[a]'
+    const inputs = hasVoice ? ['-i', cut, '-i', soundPath, '-i', voicePath] : ['-i', cut, '-i', soundPath]
     await ffmpeg([
-      '-i', cut,
-      '-i', soundPath,
-      '-filter_complex', `[0:v]${assFilter},vignette=PI/5,format=yuv420p[v];[1:a]alimiter=limit=0.92[a]`,
+      ...inputs,
+      '-filter_complex', `[0:v]${assFilter},vignette=PI/5,format=yuv420p[v];${audioFilter}`,
       '-map', '[v]',
       '-map', '[a]',
       '-t', total.toFixed(3),
@@ -311,9 +364,17 @@ export async function renderPart(options: RenderPartOptions): Promise<RenderProd
       file: `${base}.mp4`,
       poster: `${base}.poster.jpg`,
       bytes: stat.size,
+      voice: narration.voice,
     }
     await onProgress(100, 'Ready')
-    return { record, videoPath, posterPath, assPath, srtPath }
+    return {
+      record,
+      sceneDurations: Object.fromEntries(narratedScenes.map(scene => [scene.id, scene.duration])),
+      videoPath,
+      posterPath,
+      assPath,
+      srtPath,
+    }
   } finally {
     await rm(work, { recursive: true, force: true }).catch(() => undefined)
   }

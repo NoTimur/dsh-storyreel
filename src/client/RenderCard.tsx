@@ -1,6 +1,7 @@
 /** Inline chat card for a completed StoryReel render. */
 import { useState } from 'react'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { VoiceRender } from '../shared/types.ts'
 import { DownloadIcon, FilmIcon, PlayIcon } from './icons.tsx'
 import { openStudio } from './studio.tsx'
 
@@ -14,6 +15,7 @@ interface RenderPayload {
     url: string
     posterUrl: string
     bytes: number
+    voice?: VoiceRender
     videoPath?: string
   }>
   projectDir?: string
@@ -135,6 +137,7 @@ function RenderedCard({ payload }: { payload: RenderPayload }) {
             <span className="sr-chip">{duration(active.duration)}</span>
             <span className="sr-chip">{size(active.bytes)}</span>
             <span className="sr-chip">1080 × 1920</span>
+            {active.voice !== undefined ? <span className="sr-chip">{active.voice.provider === 'none' ? 'Score only' : active.voice.provider === 'edge' ? `Neural · ${(active.voice.name ?? '').replace(/^en-[A-Z]+-/, '').replace(/Neural$/, '')}` : 'Local voice'}</span> : null}
           </div>
           {payload.parts.length > 1 ? (
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 4 }}>

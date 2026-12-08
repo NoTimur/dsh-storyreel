@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { buildAss, assColor } from '../src/host/render/ass.ts'
 import { renderSoundBed } from '../src/host/render/audio.ts'
+import { narrationForScene, prepareNarration } from '../src/host/render/voice.ts'
 import { renderSceneSvg } from '../src/host/render/svg.ts'
 import { SCENE_SETS, type Part, type Project, type Scene } from '../src/shared/types.ts'
 
@@ -13,6 +14,8 @@ const project: Project = {
   id: 'test',
   title: 'Test Series',
   premise: 'Test premise',
+  protagonist: { name: 'Maya', age: 17, want: 'to leave', fear: 'the dark' },
+  voice: { provider: 'none', name: 'en-US-AvaNeural', rate: 0.92 },
   palette: 'midnight',
   accent: '#FFB347',
   handle: '@storyreel',
@@ -59,9 +62,32 @@ test('captions use positioned title bands and an accent highlight', () => {
   })
   assert.match(ass, /Dialogue: .*\\pos\(540,930\)/)
   assert.match(ass, /Dialogue: .*\\pos\(540,1185\)/)
-  assert.match(ass, /PART 1 \/ 1/)
+  assert.match(ass, /PART 1/)
+  assert.doesNotMatch(ass, /PART 1 \/ 1/)
   assert.match(ass, /\\c&H0047B3FF&/, 'accent colour should highlight the active word')
   assert.equal(assColor('#FFB347'), '&H0047B3FF&')
+})
+
+test('narration falls back to captions and title cards', () => {
+  assert.equal(narrationForScene(scene({ captions: ['One line.', 'Two lines.'] })), 'One line. Two lines.')
+  assert.equal(narrationForScene(scene({ captions: [], title: { text: '14B', subtitle: 'A short.' } })), '14B. A short.')
+  assert.equal(narrationForScene(scene({ captions: [], title: undefined, narration: 'Spoken.' })), 'Spoken.')
+})
+
+test('a score-only project produces no narration clips', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'storyreel-voice-'))
+  try {
+    const part: Part = {
+      id: 'part-1', title: 'One', status: 'draft', duration: 4,
+      scenes: [scene({ captions: ['A line.'] })],
+    }
+    project.parts = [part]
+    const result = await prepareNarration({ ...project, voice: { provider: 'none', name: 'x', rate: 1 } }, part, dir)
+    assert.equal(result.clips.size, 0)
+    assert.equal(result.voice.provider, 'none')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test('sound bed is a stereo RIFF wave with signal', () => {

@@ -148,9 +148,14 @@ export function createStoryApi(ctx: Context, service: StoryReelService): (req: I
         if (typeof spec.title !== 'string' || typeof spec.premise !== 'string' || !Array.isArray(spec.parts)) {
           throw new StoryValidationError('title, premise, and parts are required')
         }
+        if (typeof spec.protagonist !== 'object' || spec.protagonist === null) {
+          throw new StoryValidationError('protagonist is required')
+        }
         const created = await service.create({
           title: spec.title,
           premise: spec.premise,
+          protagonist: spec.protagonist as never,
+          ...typeof spec.voice === 'object' && spec.voice !== null ? { voice: spec.voice as never } : {},
           parts: spec.parts as Array<{ title: string; hook?: string }>,
           ...typeof spec.palette === 'string' ? { palette: spec.palette as never } : {},
           ...typeof spec.accent === 'string' ? { accent: spec.accent } : {},

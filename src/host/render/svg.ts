@@ -156,19 +156,20 @@ function skyline(
 }
 
 /** Back-view standing silhouette with a rim light. */
-function personStanding(x: number, y: number, scale: number, p: Palette, lean = 0): string {
+function personStanding(x: number, y: number, scale: number, p: Palette, lean = 0, hero = false): string {
   const body = `<path d="M-26 -122 C-37 -94 -40 -56 -35 -18 L-26 8 L-9 8 L-6 -24 L-3 92 L14 92 L16 -10 L22 92 L40 92 L38 -28 L44 8 L53 8 L55 -24 C57 -66 49 -102 30 -124 Z" fill="${p.person}"/>`
   const head = `<circle cx="2" cy="-156" r="24" fill="${p.person}"/><path d="M-17 -146 C-8 -135 12 -135 20 -148 L20 -170 C8 -182 -12 -180 -20 -166 Z" fill="${p.person}"/>`
+  const scarf = hero ? `<path d="M-23 -134 C-12 -125 10 -125 23 -134 L19 -109 C7 -101 -7 -101 -19 -109 Z" fill="${p.accent}"/><path d="M11 -114 L23 -68 L7 -64 L-2 -110 Z" fill="${p.accent}" opacity="0.9"/>` : ''
   return `<g transform="translate(${round(x)} ${round(y)}) scale(${scale}) rotate(${lean})">
     <g fill="${p.accent}" opacity="0.26" transform="translate(-2 -1)">
       <circle cx="2" cy="-156" r="24"/><path d="M-26 -122 C-37 -94 -40 -56 -35 -18 L-26 8 L-9 8 L-6 -24 L-3 92 L14 92 L16 -10 L22 92 L40 92 L38 -28 L44 8 L53 8 L55 -24 C57 -66 49 -102 30 -124 Z"/>
     </g>
-    ${body}${head}
+    ${body}${scarf}${head}
   </g>`
 }
 
 /** Seated silhouette: shoulders hunched, knees forward. */
-function personSitting(x: number, y: number, scale: number, p: Palette): string {
+function personSitting(x: number, y: number, scale: number, p: Palette, hero = false): string {
   return `<g transform="translate(${round(x)} ${round(y)}) scale(${scale})">
     <g fill="${p.accent}" opacity="0.24" transform="translate(-2 -2)">
       <circle cx="-4" cy="-108" r="23"/>
@@ -177,11 +178,12 @@ function personSitting(x: number, y: number, scale: number, p: Palette): string 
     <circle cx="-4" cy="-108" r="23" fill="${p.person}"/>
     <path d="M-26 -82 C-48 -62 -54 -18 -40 14 L-78 30 L-68 52 L-18 42 L8 30 L30 52 L44 36 L26 8 L18 -40 C10 -72 -6 -86 -26 -82 Z" fill="${p.person}"/>
     <path d="M-36 -52 L-12 12 L-2 8 L-22 -58 Z" fill="${p.person}"/>
+    ${hero ? `<path d="M-32 -93 C-18 -82 4 -82 22 -95 L19 -69 C4 -61 -12 -62 -25 -74 Z" fill="${p.accent}"/><path d="M12 -78 L24 -36 L8 -32 L-2 -73 Z" fill="${p.accent}" opacity="0.9"/>` : ''}
   </g>`
 }
 
 /** Sitting figure seen from behind on a ledge. */
-function personLedge(x: number, y: number, scale: number, p: Palette): string {
+function personLedge(x: number, y: number, scale: number, p: Palette, hero = false): string {
   return `<g transform="translate(${round(x)} ${round(y)}) scale(${scale})">
     <g fill="${p.accent}" opacity="0.24" transform="translate(-2 -1)">
       <circle cx="0" cy="-118" r="24"/>
@@ -190,6 +192,7 @@ function personLedge(x: number, y: number, scale: number, p: Palette): string {
     <circle cx="0" cy="-118" r="24" fill="${p.person}"/>
     <path d="M-30 -94 C-54 -78 -58 -30 -44 4 L-34 22 L-14 18 L-10 -18 L2 24 L50 24 L54 8 L30 -6 L26 -52 C18 -82 4 -98 -30 -94 Z" fill="${p.person}"/>
     <path d="M-44 2 L-52 42 L-38 44 L-30 10 Z" fill="${p.person}"/>
+    ${hero ? `<path d="M-25 -100 C-12 -91 6 -91 23 -102 L20 -78 C5 -69 -10 -70 -22 -82 Z" fill="${p.accent}"/><path d="M12 -84 L22 -48 L7 -44 L-2 -80 Z" fill="${p.accent}" opacity="0.9"/>` : ''}
   </g>`
 }
 
@@ -248,7 +251,7 @@ function rooftop(env: Env, person: boolean): string {
       <path d="M920 1430 L940 1580 M1000 1430 L980 1580" stroke="${p.ink4}" stroke-width="8"/>
     </g>`)
   }
-  if (person) parts.push(personLedge(610, 1550, 1.1, p))
+  if (person) parts.push(personLedge(610, 1550, 1.1, p, env.props.has('hero')))
   if (env.props.has('cat')) parts.push(cat(400, 1585, 0.8, p))
   return parts.join('')
 }
@@ -289,11 +292,11 @@ function cityScene(env: Env): string {
   if (env.variant === 'rain' || env.props.has('rain')) parts.push(rain(env))
   if (env.props.has('embers')) parts.push(particles(env, '#ffb347', 50))
   if (isRooftop) {
-    parts.push(rooftop(env, env.props.has('person')))
+    parts.push(rooftop(env, env.props.has('person') || env.props.has('hero')))
   } else {
     parts.push(`<rect y="1640" width="${WIDTH}" height="280" fill="${p.ink}"/>`)
     parts.push(`<rect y="1632" width="${WIDTH}" height="10" fill="${p.ink4}" opacity="0.8"/>`)
-    if (env.props.has('person')) parts.push(personStanding(760, 1630, 0.95, p))
+    if (env.props.has('person') || env.props.has('hero')) parts.push(personStanding(760, 1630, 0.95, p, 0, env.props.has('hero')))
     if (env.props.has('cat')) parts.push(cat(350, 1650, 0.7, p))
   }
   return parts.join('')
@@ -357,7 +360,10 @@ function roomScene(env: Env): string {
   }
   // Candle pool before the person so the rim reads against it.
   parts.push(`<ellipse cx="360" cy="1370" rx="260" ry="190" fill="url(#candleGlow)" opacity="0.75"/>`)
-  if (env.props.has('person')) parts.push(personSitting(800, 1335, 1.02, p))
+  if (env.props.has('suitcase')) {
+    parts.push(`<g transform="translate(80 1340) rotate(-4)"><rect width="168" height="108" rx="12" fill="${p.ink4}" stroke="${p.accent}" stroke-opacity="0.4" stroke-width="2"/><rect x="60" y="-18" width="48" height="20" rx="7" fill="${p.ink3}"/><rect x="18" y="30" width="132" height="4" fill="${p.ink2}"/><rect x="18" y="70" width="60" height="8" rx="4" fill="${p.accent}" opacity="0.5"/></g>`)
+  }
+  if (env.props.has('person') || env.props.has('hero')) parts.push(personSitting(800, 1335, 1.02, p, env.props.has('hero')))
   if (env.props.has('candle')) parts.push(candle(360, 1360, 1.35, p))
   if (env.props.has('mug')) parts.push(mug(470, 1385, 0.75, p))
   if (env.props.has('cat')) parts.push(cat(250, 1440, 0.7, p))
@@ -405,7 +411,7 @@ function streetScene(env: Env): string {
       <rect x="-30" y="-12" width="80" height="18" rx="8" fill="${p.ink4}" opacity="0.9"/>
     </g>`)
   }
-  if (env.props.has('person')) parts.push(personStanding(780, 1390, 0.9, p, -2))
+  if (env.props.has('person') || env.props.has('hero')) parts.push(personStanding(780, 1390, 0.9, p, -2, env.props.has('hero')))
   if (env.props.has('cat')) parts.push(cat(430, 1370, 0.65, p))
   if (env.props.has('rain')) parts.push(rain(env))
   if (env.props.has('fog')) parts.push(`<rect y="1150" width="${WIDTH}" height="700" fill="url(#fog)"/>`)
@@ -483,7 +489,7 @@ function corridorScene(env: Env): string {
   // Emergency wall light and beam.
   parts.push(`<g transform="translate(870 560)"><circle r="14" fill="${p.accent}"/><circle r="140" fill="url(#emergencyGlow)"/><path d="M-10 10 L10 10 L210 820 L-160 760 Z" fill="url(#beamGradient)" opacity="0.16"/></g>`)
   if (env.props.has('alarm')) parts.push(`<g transform="translate(930 380)"><rect x="-26" y="-18" width="52" height="36" rx="8" fill="${p.ink4}"/><circle cx="0" cy="0" r="10" fill="${p.accent}"/></g>`)
-  if (env.props.has('person')) parts.push(personStanding(540, 1100, 0.9, p))
+  if (env.props.has('person') || env.props.has('hero')) parts.push(personStanding(540, 1100, 0.9, p, 0, env.props.has('hero')))
   parts.push(atmosphere(env))
   return parts.join('')
 }
@@ -505,7 +511,8 @@ function dawnScene(env: Env): string {
       <path d="M300 620 q14 -14 28 0 q14 -14 28 0"/><path d="M380 560 q10 -10 20 0 q10 -10 20 0"/><path d="M690 680 q12 -12 24 0 q12 -12 24 0"/>
     </g>`)
   }
-  if (env.props.has('person')) parts.push(personStanding(770, 1490, 1.2, p))
+  if (env.props.has('mother')) parts.push(personStanding(870, 1430, 1.28, p))
+  if (env.props.has('person') || env.props.has('hero')) parts.push(personStanding(env.props.has('mother') ? 680 : 770, 1440, env.props.has('mother') ? 1.5 : 1.32, p, 0, env.props.has('hero')))
   if (env.props.has('cat')) parts.push(cat(260, 1500, 0.7, p))
   parts.push(atmosphere(env))
   return parts.join('')
@@ -521,8 +528,51 @@ function abstractScene(env: Env): string {
   </g>`)
   parts.push(skyline(env, { baseY: 1700, minHeight: 120, maxHeight: 340, fill: p.ink2, opacity: 0.7, windows: true, seedOffset: 21, spread: 0.8 }))
   parts.push(particles(env, p.accent, 70))
-  if (env.props.has('person')) parts.push(personStanding(540, 1480, 1.15, p))
+  if (env.props.has('person') || env.props.has('hero')) parts.push(personStanding(540, 1480, 1.15, p, 0, env.props.has('hero')))
   parts.push(atmosphere(env))
+  return parts.join('')
+}
+
+const DEFAULT_HERO_PROPS: Record<string, string[]> = {
+  city: ['moon', 'stars', 'hero', 'power-lines'],
+  street: ['streetlamp', 'rain', 'hero'],
+  room: ['hero', 'candle', 'plant'],
+  rooftop: ['moon', 'stars', 'hero', 'antenna'],
+  candle: ['mug', 'photo'],
+  corridor: ['emergency', 'hero'],
+  dawn: ['sun', 'birds', 'hero'],
+  abstract: ['particles'],
+  portrait: ['hero'],
+}
+
+/** Intimate chest-up portrait; the set that makes the viewer feel close. */
+function portraitScene(env: Env): string {
+  const { p } = env
+  const parts: string[] = []
+  parts.push(`<rect width="${WIDTH}" height="${HEIGHT}" fill="${p.ink}"/>`)
+  parts.push(`<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#portraitRoom)"/>`)
+  const bokeh: string[] = []
+  for (let i = 0; i < 22; i += 1) {
+    const x = between(env.rnd, 40, 1040)
+    const y = between(env.rnd, 120, 760)
+    const r = between(env.rnd, 10, 46)
+    bokeh.push(`<circle cx="${round(x)}" cy="${round(y)}" r="${round(r)}" fill="${p.window}" opacity="${round(between(env.rnd, 0.04, 0.14))}"/>`)
+  }
+  parts.push(`<g filter="url(#softBlur)">${bokeh.join('')}</g>`)
+  // Window cross bars behind the shoulder.
+  parts.push(`<g opacity="0.35"><rect x="60" y="150" width="960" height="760" fill="none" stroke="${p.ink4}" stroke-width="22"/><line x1="540" y1="150" x2="540" y2="910" stroke="${p.ink4}" stroke-width="14"/><line x1="60" y1="560" x2="1020" y2="560" stroke="${p.ink4}" stroke-width="14"/></g>`)
+  parts.push(`<circle cx="540" cy="1320" r="620" fill="url(#candleGlow)" opacity="0.45"/>`)
+  parts.push(`<g transform="translate(540 900)">
+    <path d="M-250 610 C-258 300 -200 110 -95 35 L95 35 C200 110 258 300 250 610 Z" fill="${p.person}"/>
+    <rect x="-48" y="-155" width="96" height="120" fill="${p.person}"/>
+    <ellipse cx="0" cy="-230" rx="120" ry="145" fill="${p.person}"/>
+    <path d="M-126 -250 C-110 -390 110 -392 132 -250 L112 -130 C78 -198 -78 -198 -112 -130 Z" fill="${p.person}"/>
+    ${env.props.has('hero') ? `<path d="M-150 -92 C-70 -34 70 -34 150 -92 L136 6 C62 55 -62 55 -136 6 Z" fill="${p.accent}"/><path d="M80 -6 L124 235 L56 252 L14 38 Z" fill="${p.accent}" opacity="0.9"/>` : ''}
+    <path d="M-250 610 C-258 300 -200 110 -95 35" fill="none" stroke="${p.accent}" stroke-width="4" opacity="0.26"/>
+    <path d="M-126 -250 C-110 -390 110 -392 132 -250" fill="none" stroke="${p.accent}" stroke-width="3" opacity="0.2"/>
+  </g>`)
+  parts.push(atmosphere(env))
+  parts.push(particles(env, '#ffb347', 24))
   return parts.join('')
 }
 
@@ -535,6 +585,7 @@ const SETS: Record<string, (env: Env) => string> = {
   corridor: corridorScene,
   dawn: dawnScene,
   abstract: abstractScene,
+  portrait: portraitScene,
 }
 
 const DEFAULT_PROPS: Record<string, string[]> = {
@@ -546,6 +597,7 @@ const DEFAULT_PROPS: Record<string, string[]> = {
   corridor: ['emergency', 'person'],
   dawn: ['sun', 'birds', 'person'],
   abstract: ['particles'],
+  portrait: ['person'],
 }
 
 /** Paint one scene to an SVG document. */
@@ -553,7 +605,8 @@ export function renderSceneSvg(scene: Scene, project: Project): string {
   const palette: Palette = PALETTE_MAP[scene.palette] ?? PALETTE_MAP[project.palette] ?? PALETTE_MAP.midnight
   const variant = (scene.variant ?? 'normal').toLowerCase()
   const day = scene.set === 'dawn' || variant === 'dawn'
-  const props = new Set(scene.props ?? DEFAULT_PROPS[scene.set] ?? [])
+  const defaults = project.protagonist === undefined ? DEFAULT_PROPS[scene.set] : DEFAULT_HERO_PROPS[scene.set] ?? DEFAULT_PROPS[scene.set]
+  const props = new Set(scene.props ?? defaults ?? [])
   const env: Env = {
     w: WIDTH,
     h: HEIGHT,
@@ -594,6 +647,7 @@ export function renderSceneSvg(scene: Scene, project: Project): string {
     </linearGradient>
     <clipPath id="windowClip"><rect x="150" y="300" width="780" height="880"/></clipPath>
     <linearGradient id="shopLight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd08a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffd08a" stop-opacity="0"/></linearGradient>
+    <linearGradient id="portraitRoom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${palette.ink2}"/><stop offset="0.55" stop-color="${palette.ink3}"/><stop offset="1" stop-color="${palette.ink}"/></linearGradient>
     <linearGradient id="moonBeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc7ff" stop-opacity="0.22"/><stop offset="1" stop-color="#9cc7ff" stop-opacity="0"/></linearGradient>
     <linearGradient id="candleWindow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a1a12"/><stop offset="1" stop-color="#0a0708"/></linearGradient>
     <filter id="softBlur"><feGaussianBlur stdDeviation="18"/></filter>

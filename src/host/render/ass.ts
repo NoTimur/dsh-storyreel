@@ -178,7 +178,8 @@ export function buildAss(options: AssOptions): string {
   ]
 
   if (part !== undefined) {
-    const badge = `{\\fad(360,360)}{\\fsp3}PART ${partIndex + 1} / ${partCount}`
+    const badgeText = partCount === 1 ? `PART ${partIndex + 1}` : `PART ${partIndex + 1} / ${partCount}`
+    const badge = `{\\fad(360,360)}{\\fsp3}${badgeText}`
     lines.push(`Dialogue: 1,${assTime(0)},${assTime(duration)},PartBadge,,0,0,0,,${badge}`)
     lines.push(`Dialogue: 1,${assTime(0.4)},${assTime(duration)},Handle,,0,0,0,,{\\fad(400,400)}${escapeText(project.handle)}`)
   }

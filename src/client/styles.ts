@@ -94,6 +94,7 @@ export const CSS = String.raw`
 .sr-scene-copy { min-width: 0; }
 .sr-scene-set { font-size: 9px; color: #8e95a4; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
 .sr-scene-caption { font-size: 10.5px; color: #d5d2cb; line-height: 1.42; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.sr-scene-voice { font-size: 9.5px; color: #9aa3b2; line-height: 1.4; margin-top: 4px; font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .sr-render-panel { border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 13px; background: linear-gradient(160deg, rgba(255,179,71,.06), rgba(255,255,255,.015)); margin-bottom: 12px; }
 .sr-render-panel .sr-button { width: 100%; justify-content: center; margin-top: 9px; }
 .sr-file { font-size: 9.5px; color: #6f7787; word-break: break-all; line-height: 1.45; margin-top: 8px; }

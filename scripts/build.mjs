@@ -26,6 +26,7 @@ const hostExternals = [
   ...builtinModules.map(name => `node:${name}`),
   ...builtinModules,
   'sharp',
+  'msedge-tts',
   ...Object.keys(packageJson.peerDependencies ?? {}),
 ]
 

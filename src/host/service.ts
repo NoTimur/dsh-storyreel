@@ -116,6 +116,10 @@ export class StoryReelService {
           current.progress = 100
           current.stage = 'Ready'
           current.render = product.record
+          for (const scene of current.scenes) {
+            const duration = product.sceneDurations[scene.id]
+            if (duration !== undefined) scene.duration = duration
+          }
           delete current.error
           await this.store.save(fresh)
           rendered.push({
@@ -126,6 +130,7 @@ export class StoryReelService {
             url: `/storyreel-api/media/${projectId}/${product.record.file}?v=${encodeURIComponent(product.record.id)}`,
             posterUrl: `/storyreel-api/media/${projectId}/${product.record.poster}?v=${encodeURIComponent(product.record.id)}`,
             bytes: product.record.bytes,
+            ...product.record.voice === undefined ? {} : { voice: product.record.voice },
           })
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
