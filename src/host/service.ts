@@ -123,8 +123,8 @@ export class StoryReelService {
             title: part.title,
             duration: product.record.duration,
             file: product.record.file,
-            url: `/storyreel-api/media/${projectId}/${product.record.file}`,
-            posterUrl: `/storyreel-api/media/${projectId}/${product.record.poster}`,
+            url: `/storyreel-api/media/${projectId}/${product.record.file}?v=${encodeURIComponent(product.record.id)}`,
+            posterUrl: `/storyreel-api/media/${projectId}/${product.record.poster}?v=${encodeURIComponent(product.record.id)}`,
             bytes: product.record.bytes,
           })
         } catch (error) {

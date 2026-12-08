@@ -295,7 +295,7 @@ export class StoryStore {
           readyCount: ready.length,
           totalSeconds: Math.round(project.parts.reduce((sum, part) => sum + part.duration, 0)),
           updatedAt: project.updatedAt,
-          ...ready[0]?.render === undefined ? {} : { posterUrl: `/storyreel-api/media/${project.id}/${ready[0].render.poster}` },
+          ...ready[0]?.render === undefined ? {} : { posterUrl: `/storyreel-api/media/${project.id}/${ready[0].render.poster}?v=${encodeURIComponent(ready[0].render.id)}` },
         })
       } catch {
         // A malformed or half-written project never hides its healthy siblings.
@@ -377,8 +377,8 @@ export function partView(projectId: string, part: Part): PartView {
       ...scene.title === undefined ? {} : { title: scene.title },
     })),
     ...part.render === undefined ? {} : {
-      videoUrl: `/storyreel-api/media/${projectId}/${part.render.file}`,
-      posterUrl: `/storyreel-api/media/${projectId}/${part.render.poster}`,
+      videoUrl: `/storyreel-api/media/${projectId}/${part.render.file}?v=${encodeURIComponent(part.render.id)}`,
+      posterUrl: `/storyreel-api/media/${projectId}/${part.render.poster}?v=${encodeURIComponent(part.render.id)}`,
       bytes: part.render.bytes,
     },
     ...part.error === undefined ? {} : { error: part.error },

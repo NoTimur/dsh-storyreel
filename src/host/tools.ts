@@ -233,7 +233,7 @@ export function registerStoryTools(ctx: Context, service: StoryReelService): voi
         parts: result.parts.map(part => ({
           ...part,
           videoPath: join(result.projectDir, 'renders', part.file),
-          posterPath: join(result.projectDir, 'renders', part.posterUrl.split('/').pop() ?? `${part.partId}.poster.jpg`),
+          posterPath: join(result.projectDir, 'renders', (part.posterUrl.split('/').pop() ?? `${part.partId}.poster.jpg`).split('?')[0]!),
         })),
         note: 'Open StoryReel from the session header to watch the parts in the vertical player.',
       })
