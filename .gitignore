@@ -1,0 +1,8 @@
+node_modules
+.storyreel
+render-smoke
+*.log
+.DS_Store
+.npm-cache
+.pnpm-store
+*.tgz

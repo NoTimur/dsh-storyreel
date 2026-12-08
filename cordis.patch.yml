@@ -1,0 +1,4 @@
+# StoryReel: vertical story-video studio (tools + browser player).
+- insert:
+    - id: storyreel
+      name: 'dsh-storyreel'
